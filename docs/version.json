@@ -1,0 +1,12 @@
+{
+  "name": "ibags",
+  "description": "A $2 buttonless BLE keyfinder as a bag tracker for Home Assistant",
+  "version": "Grounded Pulsar \u00b7 43f1e4f",
+  "hash": "43f1e4f",
+  "branch": "main",
+  "dirty": true,
+  "built": "2026-07-18T16:01:53Z",
+  "realm": "signal",
+  "repo": "https://github.com/jphein/ibags",
+  "commit_url": "https://github.com/jphein/ibags/commit/43f1e4f"
+}

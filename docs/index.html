@@ -1,0 +1,355 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ibags — a $2 keyfinder as a bag tracker for Home Assistant</title>
+<meta name="description" content="Drop a $2 buttonless BLE 'iTAG' keyfinder into a bag: room-aware presence, home/away tracking, a find-my beeper and battery reporting for Home Assistant — no cloud, no vendor app.">
+
+<!-- Open Graph / social sharing -->
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="ibags">
+<meta property="og:url" content="https://jphein.github.io/ibags/">
+<meta property="og:title" content="ibags — a $2 keyfinder as a bag tracker for Home Assistant">
+<meta property="og:description" content="A $2 buttonless BLE keyfinder rides in your bag. Your ESPHome Bluetooth proxies hear it advertise, so Home Assistant knows which room the bag is in and whether it left home — and can beep it on demand. Connect-then-release: no idle GATT links, no cloud, no vendor app.">
+<meta property="og:image" content="https://jphein.github.io/ibags/assets/og-card.png">
+<meta property="og:image:secure_url" content="https://jphein.github.io/ibags/assets/og-card.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="ibags — a $2 BLE keyfinder tag riding in a bag, tracked room-by-room by Home Assistant">
+<link rel="canonical" href="https://jphein.github.io/ibags/">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="ibags — a $2 keyfinder as a bag tracker for Home Assistant">
+<meta name="twitter:description" content="No cloud, no vendor app: a $2 buttonless BLE keyfinder becomes room-aware bag presence, home/away tracking and a find-my beeper for Home Assistant.">
+<meta name="twitter:image" content="https://jphein.github.io/ibags/assets/og-card.png">
+<meta name="theme-color" content="#0c0d14">
+
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cpath d='M18 26 h28 a4 4 0 0 1 4 4 v20 a6 6 0 0 1 -6 6 h-24 a6 6 0 0 1 -6 -6 v-20 a4 4 0 0 1 4 -4 z' fill='none' stroke='%2312b8a0' stroke-width='5'/%3E%3Cpath d='M24 26 v-5 a8 8 0 0 1 16 0 v5' fill='none' stroke='%2312b8a0' stroke-width='5'/%3E%3Ccircle cx='32' cy='42' r='7' fill='%23f5a623'/%3E%3C/svg%3E">
+<style>
+  :root{
+    --bg:#f6f7fb; --panel:#ffffff; --ink:#161824; --muted:#5b6072; --line:#e5e7f0;
+    --accent:#0e9c8a; --accent2:#d97a0c; --ok:#12a150; --bad:#e5484d; --code:#f0f1f7;
+    --shadow:0 1px 3px rgba(20,24,40,.06),0 8px 30px rgba(20,24,40,.06);
+  }
+  @media (prefers-color-scheme:dark){:root{
+    --bg:#0c0d14; --panel:#14161f; --ink:#e9eaf2; --muted:#9aa0b4; --line:#242736;
+    --accent:#22d3bb; --accent2:#f5a623; --ok:#3ad07f; --bad:#ff6b6f; --code:#171a24;
+    --shadow:0 1px 3px rgba(0,0,0,.4),0 12px 40px rgba(0,0,0,.35);
+  }}
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    -webkit-font-smoothing:antialiased}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:900px;margin:0 auto;padding:0 20px}
+  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  code{background:var(--code);padding:.12em .4em;border-radius:5px;font-size:.88em}
+  pre{background:var(--code);border:1px solid var(--line);border-radius:12px;padding:16px;
+    overflow-x:auto;font-size:.86em;line-height:1.5}
+
+  header.hero{padding:76px 0 54px;text-align:center;position:relative;overflow:hidden}
+  header.hero::before{content:"";position:absolute;inset:-40% -20% auto;height:440px;
+    background:radial-gradient(60% 100% at 50% 0,rgba(18,184,160,.20),transparent 70%);
+    z-index:0}
+  .hero-tag{width:76px;height:76px;position:relative;z-index:1;margin:0 auto 8px;display:block}
+  h1{font-size:clamp(2.1rem,5vw,3.1rem);margin:.15em 0 .1em;letter-spacing:-.02em;position:relative;z-index:1}
+  .price{color:var(--accent2)}
+  .tag{color:var(--muted);font-size:1.12rem;max-width:660px;margin:.4em auto 1.4em;position:relative;z-index:1}
+  .badges{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;position:relative;z-index:1}
+  .badge{font-size:.78rem;padding:5px 11px;border-radius:999px;border:1px solid var(--line);
+    background:var(--panel);color:var(--muted)}
+  .badge.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 40%,var(--line))}
+  .cta{display:inline-flex;gap:8px;margin-top:22px;position:relative;z-index:1;flex-wrap:wrap;justify-content:center}
+  .btn{padding:11px 20px;border-radius:11px;font-weight:600;font-size:.95rem}
+  .btn.primary{background:var(--accent);color:#04110e}
+  .btn.ghost{border:1px solid var(--line);background:var(--panel);color:var(--ink)}
+
+  section{padding:34px 0;border-top:1px solid var(--line)}
+  h2{font-size:1.5rem;letter-spacing:-.01em;margin:.2em 0 .5em}
+  h2 .em{font-size:1.15em;vertical-align:-2px;margin-right:.3em}
+  .lead{color:var(--muted)}
+  .cols{display:grid;grid-template-columns:1.15fr .85fr;gap:26px;align-items:center}
+  @media(max-width:680px){.cols{grid-template-columns:1fr}}
+  figure{margin:0}
+  figcaption{color:var(--muted);font-size:.85rem;margin-top:10px;text-align:center}
+
+  .callout{background:var(--panel);border:1px solid var(--line);border-left:4px solid var(--accent);
+    border-radius:12px;padding:16px 18px;margin:16px 0;box-shadow:var(--shadow)}
+  .callout.amber{border-left-color:var(--accent2)}
+
+  table{width:100%;border-collapse:collapse;margin:8px 0;font-size:.94rem}
+  th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{color:var(--muted);font-weight:600;font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+  td code{white-space:nowrap}
+  .yes{color:var(--ok);font-weight:600}
+  .no{color:var(--bad);font-weight:600}
+
+  .cards{display:grid;grid-template-columns:repeat(2,1fr);gap:14px}
+  @media(max-width:680px){.cards{grid-template-columns:1fr}}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:16px 18px;box-shadow:var(--shadow)}
+  .card h3{margin:.1em 0 .3em;font-size:1.02rem}
+  .card p{margin:0;color:var(--muted);font-size:.92rem}
+
+  .flow{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px;
+    box-shadow:var(--shadow);overflow-x:auto}
+  .flow pre{background:none;border:none;padding:0;margin:0;color:var(--ink)}
+  .flow .b{color:var(--accent);font-weight:600}
+  .flow .a{color:var(--accent2);font-weight:600}
+
+  footer{padding:40px 0 60px;color:var(--muted);font-size:.9rem;text-align:center;border-top:1px solid var(--line)}
+
+  .share{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:10px}
+  .share a,.share button{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;
+    border-radius:11px;border:1px solid var(--line);background:var(--panel);color:var(--ink);
+    font:600 .9rem/1 inherit;cursor:pointer;box-shadow:var(--shadow)}
+  .share a:hover,.share button:hover{border-color:var(--accent);text-decoration:none}
+  .share svg{width:17px;height:17px;flex:none}
+</style>
+  <meta name="realm-version" content='{"name": "ibags", "description": "A $2 buttonless BLE keyfinder as a bag tracker for Home Assistant", "version": "Grounded Pulsar \u00b7 43f1e4f", "hash": "43f1e4f", "branch": "main", "dirty": true, "built": "2026-07-18T16:01:53Z", "realm": "signal", "repo": "https://github.com/jphein/ibags", "commit_url": "https://github.com/jphein/ibags/commit/43f1e4f"}'>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <svg class="hero-tag" viewBox="0 0 64 64" aria-hidden="true">
+      <path d="M18 26 h28 a4 4 0 0 1 4 4 v20 a6 6 0 0 1 -6 6 h-24 a6 6 0 0 1 -6 -6 v-20 a4 4 0 0 1 4 -4 z"
+            fill="none" stroke="var(--accent)" stroke-width="5"/>
+      <path d="M24 26 v-5 a8 8 0 0 1 16 0 v5" fill="none" stroke="var(--accent)" stroke-width="5"/>
+      <circle cx="32" cy="42" r="7" fill="var(--accent2)"/>
+    </svg>
+    <h1>ibags</h1>
+    <p class="tag">A <span class="price">$2</span> buttonless BLE keyfinder rides in your bag.
+      Home Assistant knows <strong>which room the bag is in</strong>, <strong>whether it left
+      home</strong>, and can <strong>beep it on demand</strong> — no cloud, no vendor app, no
+      idle connections.</p>
+    <div class="badges">
+      <span class="badge on">☁︎ no cloud</span>
+      <span class="badge on">📵 no vendor app</span>
+      <span class="badge">🏠 Home Assistant</span>
+      <span class="badge">📦 HACS</span>
+      <span class="badge">⚖︎ AGPL-3.0</span>
+    </div>
+    <div class="cta">
+      <a class="btn primary" href="https://github.com/jphein/ibags">View on GitHub →</a>
+      <a class="btn ghost" href="#release">How it works</a>
+    </div>
+  </div>
+</header>
+
+<main class="wrap">
+
+  <section style="border-top:none;padding-top:8px">
+    <div class="cols">
+      <div>
+        <h2>The $2 bag tracker</h2>
+        <p class="lead">The same Telink-family "iTAG" keyfinder as its sister project
+          <a href="https://jphein.github.io/itags/">itags</a> — but the <strong>buttonless</strong>
+          variant: a coin cell, a beeper, and a radio. Nothing to press, nothing to pair, no app.
+          Zip it into a bag and forget it exists.</p>
+        <p class="lead">Which inverts the interesting problem. A <em>button</em> tag must be
+          connected to, permanently, or the button is dead. A <em>bag</em> tag's whole job is
+          presence — and presence comes free with its advertisements. So this integration does the
+          opposite of its sister: <strong>it never holds a connection it doesn't need.</strong></p>
+      </div>
+      <figure>
+        <svg viewBox="0 0 260 300" role="img" aria-label="A duffel bag with a BLE tag inside, radiating advertisement waves"
+             style="width:100%;max-width:220px;display:block;margin:0 auto;filter:drop-shadow(0 8px 22px rgba(0,0,0,.28))">
+          <defs>
+            <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="var(--panel)"/>
+              <stop offset="1" stop-color="var(--code)"/>
+            </linearGradient>
+          </defs>
+          <path d="M40 120 h180 a14 14 0 0 1 14 14 v110 a22 22 0 0 1 -22 22 h-164 a22 22 0 0 1 -22 -22 v-110 a14 14 0 0 1 14 -14 z"
+                fill="url(#body)" stroke="var(--accent)" stroke-width="5"/>
+          <path d="M85 120 v-22 a45 45 0 0 1 90 0 v22" fill="none" stroke="var(--accent)" stroke-width="5"/>
+          <rect x="103" y="160" width="54" height="76" rx="24" fill="none" stroke="var(--accent2)" stroke-width="5"/>
+          <circle cx="130" cy="198" r="15" fill="var(--accent2)"/>
+          <g stroke="var(--accent)" stroke-width="4" fill="none" stroke-linecap="round" opacity=".85">
+            <path d="M180 176 q18 24 0 48"/>
+            <path d="M194 162 q28 38 0 76"/>
+          </g>
+        </svg>
+        <figcaption>No button, no app — a beeper and a radio in a bag, advertising away.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="release">
+    <h2><span class="em">📍</span>The elegant core: connect-then-release</h2>
+    <p class="lead">Every ESPHome Bluetooth proxy that hears the tag advertise becomes a room vote.
+      The strongest fresh signal wins — with hysteresis, so the room doesn't flip-flop when the bag
+      sits between two proxies:</p>
+    <div class="callout">
+      <code>score = rssi − age_penalty × seconds_since_heard</code>, and a challenger proxy must
+      beat the incumbent by <strong>8&nbsp;dBm</strong> to steal the room. A connected BLE
+      peripheral <em>stops advertising</em> — so the integration opens a GATT link <strong>only to
+      beep or read the battery, then lets go</strong>. Presence stays passive, the coin cell stays
+      happy, and no proxy ever loses an active-connection slot to an idle link.
+    </div>
+    <div class="flow"><pre>
+ tag advertises ─▶ <span class="b">Laundry</span> proxy   rssi −74 · 2s ago  ┐
+                ─▶ <span class="b">Kitchen</span> proxy   rssi −85 · 6s ago  ├─▶  strongest fresh advert = "the room"
+                ─▶ <span class="b">Bedroom</span> proxy   rssi −88 · 4s ago  ┘    (challenger needs +8 dBm to win)
+
+ "find the bag" ─▶ connect ─▶ silence link-loss ─▶ <span class="a">beep 1802/2A06=0x01</span> ─▶ stop ─▶ <span class="a">release</span></pre></div>
+    <div class="cards" style="margin-top:16px">
+      <div class="card"><h3>🎒 Home / away that matters</h3><p>A real
+        <code>device_tracker</code> entity: <em>home</em> while any proxy hears the bag, <em>away</em>
+        when the house goes quiet — ready for "you left without your bag" automations. A frozen
+        <em>last seen</em> timestamp tells you when it left.</p></div>
+      <div class="card"><h3>🔔 Find-my, held politely</h3><p>Find connects, disarms the tag's
+        link-loss alarm (<code>1803/2A06 → 0x00</code>) so a dropped link can't false-beep, then
+        writes the beep. The link is held <em>only while ringing</em> — silence it and the tag goes
+        back to advertising.</p></div>
+      <div class="card"><h3>🔋 Battery, silently</h3><p>A daily automatic read (and an on-demand
+        button) connects, reads <code>180F/2A19</code>, and releases — without ever beeping the
+        bag at 4&nbsp;a.m. Variants without a battery service are probed once and left alone.</p></div>
+      <div class="card"><h3>🧭 No calibration</h3><p>No trilateration, no surveyed anchors, no
+        reference powers. Room = the proxy that hears it best, which is exactly the granularity a
+        bag needs.</p></div>
+    </div>
+  </section>
+
+  <section id="run">
+    <h2><span class="em">🧩</span>Two ways to run it</h2>
+    <div class="cards">
+      <div class="card">
+        <h3>🎯 The native integration <span style="color:var(--accent2)">· start here</span></h3>
+        <p>A custom <code>ibags</code> integration with a config flow and <strong>Bluetooth
+        auto-discovery</strong> through Home Assistant's own stack — it works over your existing
+        <strong>ESPHome BLE proxies</strong>, no local adapter required. You get the
+        device_tracker, room / last-seen / battery / signal sensors, Find / Stop&nbsp;beep buttons,
+        and <code>ibags.find</code> / <code>ibags.stop</code> / <code>ibags.read_battery</code>
+        services.</p>
+      </div>
+      <div class="card">
+        <h3>🛰️ The ESPHome node <span style="color:var(--muted)">· alternative</span></h3>
+        <p>Prefer the ring logic on the ESP32 itself? <code>esphome/ibags-ring-node.yaml</code>
+        implements the same connect-then-release dance in firmware — a ring-intent flag splits
+        beeping connects from silent battery reads — plus an example HA package and dashboard for
+        wiring it up. Pairs with room presence from
+        <a href="https://github.com/agittins/bermuda" rel="noopener" target="_blank">Bermuda</a> if
+        you already run it.</p>
+      </div>
+    </div>
+  </section>
+
+  <section id="gatt">
+    <h2><span class="em">🔬</span>The tag, over GATT</h2>
+    <p class="lead">Advertisements carry presence for free; everything else lives behind a
+      short-lived connection.</p>
+    <table>
+      <thead><tr><th>Service</th><th>Char</th><th>Does</th><th>On this tag</th></tr></thead>
+      <tbody>
+        <tr><td><code>1802</code> Immediate Alert</td><td><code>2a06</code></td>
+          <td>Beep — write <code>0x01</code> / <code>0x00</code></td><td class="yes">✔ find-my</td></tr>
+        <tr><td><code>180f</code> Battery</td><td><code>2a19</code></td>
+          <td>Battery % — read</td><td class="yes">✔ daily silent read</td></tr>
+        <tr><td><code>1803</code> Link Loss</td><td><code>2a06</code></td>
+          <td>Beeps on link drop unless <code>0x00</code></td><td class="yes">✔ disarmed on every connect</td></tr>
+        <tr><td><code>ffe0</code> vendor (Telink)</td><td><code>ffe1</code></td>
+          <td>Button press — notify</td><td class="no">✘ dormant (no button — see <a href="https://jphein.github.io/itags/">itags</a>)</td></tr>
+      </tbody>
+    </table>
+    <p class="lead" style="font-size:.9rem">Note <code>0x2A06</code> exists under both
+      <code>1802</code> and <code>1803</code> — it must always be resolved through its parent
+      service. MACs in the repo are placeholders like <code>FF:FF:AA:BB:CC:DD</code>; these tags
+      use a static-random address that can rotate after a battery swap.</p>
+  </section>
+
+  <section id="repo">
+    <h2><span class="em">📂</span>What's in the repo</h2>
+    <table>
+      <tbody>
+        <tr><td><code>custom_components/ibags/</code></td><td>The native Home Assistant integration — config flow, Bluetooth auto-discovery, device_tracker + room/battery/last-seen sensors, find/stop beep.</td></tr>
+        <tr><td><code>esphome/ibags-ring-node.yaml</code></td><td>The on-device alternative: connect-then-release ring + silent battery read as ESP32 firmware.</td></tr>
+        <tr><td><code>ha-packages/bags_tag.yaml</code></td><td>Example package for the ESPHome-node path — friendly wrapper sensors, ring scripts, daily battery poll.</td></tr>
+        <tr><td><code>dashboards/</code></td><td>An example "iBags" dashboard — location, ring/silence, coverage per proxy, battery, history.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="install">
+    <h2><span class="em">⚡</span>Quick start</h2>
+    <p class="lead">Install through HACS as a custom repository, then let HA discover the tag:</p>
+    <pre>HACS → ⋮ → Custom repositories
+  Repository:  https://github.com/jphein/ibags
+  Category:    Integration
+
+# then, in Home Assistant:
+Settings → Devices &amp; Services → Add Integration → "iBags"
+#   → auto-discovers tags seen by your ESPHome BLE proxies
+#   → or type the tag's MAC address directly</pre>
+    <p class="lead">Or one tap:
+      <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=jphein&amp;repository=ibags&amp;category=integration"
+         rel="noopener" target="_blank">add this repository to HACS →</a></p>
+  </section>
+
+  <section style="text-align:center">
+    <h2><span class="em">📣</span>Share this project</h2>
+    <div class="share">
+      <a href="https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fjphein.github.io%2Fibags%2F"
+         target="_blank" rel="noopener" aria-label="Share on Facebook">
+        <svg viewBox="0 0 24 24" fill="#1877F2"><path d="M24 12a12 12 0 1 0-13.9 11.9v-8.4H7.1V12h3V9.4c0-3 1.8-4.7 4.5-4.7 1.3 0 2.7.2 2.7.2v3h-1.5c-1.5 0-2 .9-2 1.9V12h3.4l-.5 3.5h-2.9v8.4A12 12 0 0 0 24 12z"/></svg>
+        Facebook</a>
+      <a href="https://twitter.com/intent/tweet?url=https%3A%2F%2Fjphein.github.io%2Fibags%2F&text=A%20%242%20buttonless%20BLE%20keyfinder%20as%20a%20bag%20tracker%20for%20Home%20Assistant%20%E2%80%94%20room-aware%20presence%2C%20find-my%20beeper%2C%20battery%2C%20no%20cloud."
+         target="_blank" rel="noopener" aria-label="Share on X">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M18.9 2H22l-6.8 7.8L23.3 22h-6.3l-4.9-6.4L6.4 22H3.3l7.3-8.3L1 2h6.5l4.4 5.9L18.9 2zm-1.1 18h1.7L7.4 3.8H5.6L17.8 20z"/></svg>
+        X</a>
+      <a href="https://www.reddit.com/submit?url=https%3A%2F%2Fjphein.github.io%2Fibags%2F&title=A%20%242%20keyfinder%20as%20a%20bag%20tracker%20for%20Home%20Assistant%20(room%20presence%20%2B%20find-my%2C%20no%20cloud)"
+         target="_blank" rel="noopener" aria-label="Share on Reddit">
+        <svg viewBox="0 0 24 24" fill="#FF4500"><circle cx="12" cy="12" r="12" fill="#FF4500"/><path fill="#fff" d="M19.6 12c0-.9-.7-1.6-1.6-1.6-.4 0-.8.2-1.1.4-1-.7-2.5-1.2-4.1-1.3l.8-3.3 2.4.6c0 .8.6 1.4 1.4 1.4s1.4-.6 1.4-1.4S18.2 5.4 17.4 5.4c-.5 0-1 .3-1.2.7l-2.8-.7c-.2 0-.3.1-.4.3l-.9 3.8c-1.7 0-3.2.5-4.3 1.3-.3-.3-.7-.4-1.1-.4-.9 0-1.6.7-1.6 1.6 0 .6.4 1.2.9 1.4v.5c0 2.4 2.8 4.4 6.2 4.4s6.2-2 6.2-4.4v-.5c.5-.3.8-.8.8-1.4zM8.6 13.1c0-.6.5-1.1 1.1-1.1s1.1.5 1.1 1.1-.5 1.1-1.1 1.1-1.1-.5-1.1-1.1zm6.3 3.2c-.8.8-2.2.8-2.9.8s-2.2-.1-2.9-.8c-.1-.1-.1-.3 0-.4.1-.1.3-.1.4 0 .5.5 1.5.7 2.5.7s2-.2 2.5-.7c.1-.1.3-.1.4 0 .1.1.1.3 0 .4zm-.2-2.1c-.6 0-1.1-.5-1.1-1.1s.5-1.1 1.1-1.1 1.1.5 1.1 1.1-.5 1.1-1.1 1.1z"/></svg>
+        Reddit</a>
+      <a href="https://news.ycombinator.com/submitlink?u=https%3A%2F%2Fjphein.github.io%2Fibags%2F&t=A%20%242%20keyfinder%20as%20a%20bag%20tracker%20for%20Home%20Assistant%20(connect-then-release)"
+         target="_blank" rel="noopener" aria-label="Share on Hacker News">
+        <svg viewBox="0 0 24 24"><rect width="24" height="24" rx="4" fill="#FF6600"/><path fill="#fff" d="M11 17v-4L7.2 6h2l2.8 5.2L14.8 6h2L13 13v4h-2z"/></svg>
+        Hacker News</a>
+      <a href="https://hackaday.com/submit-a-tip/" target="_blank" rel="noopener"
+         aria-label="Send this to the Hackaday tip line">
+        <svg viewBox="0 0 24 24"><rect width="24" height="24" rx="12" fill="#1b1b1b"/><g fill="#fff"><circle cx="12" cy="10.4" r="5.6"/><rect x="9" y="14.2" width="6" height="3.4" rx="1.2"/></g><g fill="#1b1b1b"><circle cx="9.8" cy="10" r="1.6"/><circle cx="14.2" cy="10" r="1.6"/><rect x="11.35" y="12" width="1.3" height="2" rx="0.6"/></g><g stroke="#fff" stroke-width="1.6" stroke-linecap="round"><path d="M5.2 17.8 L9.4 14.6"/><path d="M18.8 17.8 L14.6 14.6"/><path d="M5.2 13.4 L9.4 16.6"/><path d="M18.8 13.4 L14.6 16.6"/></g></svg>
+        Tip Hackaday</a>
+      <button id="native-share" aria-label="Share via your apps (Instagram, WhatsApp, …)">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="18" cy="18" r="3"/><path d="M8.7 10.6l6.6-3.2M8.7 13.4l6.6 3.2"/></svg>
+        <span id="native-share-label">Share… (Instagram &amp; more)</span>
+      </button>
+    </div>
+    <p class="lead" style="font-size:.85rem;margin-top:12px">On a phone, “Share…” opens your
+      native share sheet — Instagram, WhatsApp, Messenger and friends live there.</p>
+  </section>
+
+</main>
+
+<script>
+(function(){
+  var url="https://jphein.github.io/ibags/";
+  var text="A $2 buttonless BLE keyfinder as a bag tracker for Home Assistant — room-aware presence, home/away, a find-my beeper and battery, no cloud.";
+  var btn=document.getElementById("native-share"),
+      lbl=document.getElementById("native-share-label");
+  btn.addEventListener("click",function(){
+    if(navigator.share){
+      navigator.share({title:"ibags",text:text,url:url}).catch(function(){});
+    }else{
+      navigator.clipboard.writeText(url).then(function(){
+        lbl.textContent="Link copied!";
+        setTimeout(function(){lbl.textContent="Share… (Instagram & more)";},1800);
+      });
+    }
+  });
+})();
+</script>
+
+<footer class="wrap">
+  <a href="https://github.com/jphein/ibags">GitHub repo</a> ·
+  sister projects <a href="https://jphein.github.io/itags/">itags</a>,
+  <a href="https://jphein.github.io/smartring/">smartring</a> &amp;
+  <a href="https://github.com/jphein/moyoung-watch">moyoung-watch</a> ·
+  licensed <a href="https://github.com/jphein/ibags/blob/main/LICENSE">AGPL-3.0</a><br>
+  Not affiliated with any tag vendor. Built with Home Assistant + ESPHome.
+</footer>
+
+</body>
+</html>

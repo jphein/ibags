@@ -1,0 +1,210 @@
+{
+  "views": [
+    {
+      "type": "sections",
+      "max_columns": 3,
+      "title": "iBags",
+      "path": "home",
+      "icon": "mdi:bag-personal",
+      "header": {
+        "card": {
+          "type": "markdown",
+          "content": "## \ud83c\udf92 Bags Tag\nCheap BLE *iTAG* keyfinder tracked passively via Bermuda \u2014 same proxy mesh as JP's phone."
+        }
+      },
+      "sections": [
+        {
+          "type": "grid",
+          "column_span": 1,
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Where is it?",
+              "heading_style": "title",
+              "icon": "mdi:map-marker-radius"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.bags_tag_room",
+              "name": "Location",
+              "icon": "mdi:map-marker-radius",
+              "color": "primary"
+            },
+            {
+              "type": "tile",
+              "entity": "script.find_bags_tag",
+              "name": "Ring Bag",
+              "icon": "mdi:bell-ring",
+              "color": "amber",
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.find_bags_tag"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "script.stop_bags_tag",
+              "name": "Silence",
+              "icon": "mdi:bell-off",
+              "color": "red",
+              "tap_action": {
+                "action": "perform-action",
+                "perform_action": "script.stop_bags_tag"
+              }
+            },
+            {
+              "type": "tile",
+              "entity": "binary_sensor.bags_tag_ringing",
+              "name": "Ringing",
+              "icon": "mdi:bell-ring",
+              "color": "amber"
+            },
+            {
+              "type": "tile",
+              "entity": "binary_sensor.bags_home",
+              "name": "Presence",
+              "icon": "mdi:bag-checked",
+              "color": "green"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.itag_nearest_scanner",
+              "name": "Nearest Node",
+              "icon": "mdi:access-point"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.bags_tag_signal",
+              "name": "Signal",
+              "icon": "mdi:signal-variant"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.bags_tag_battery",
+              "name": "Battery",
+              "icon": "mdi:battery-bluetooth"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.bags_tag_last_seen",
+              "name": "Last Check-in",
+              "icon": "mdi:clock-check-outline",
+              "color": "cyan"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.itag_area_last_seen",
+              "name": "Last Room Seen",
+              "icon": "mdi:history"
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "column_span": 1,
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "Coverage",
+              "heading_style": "title",
+              "icon": "mdi:radar"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.itag_distance_to_laundry_ble_proxy",
+              "name": "Office / Laundry",
+              "icon": "mdi:map-marker-distance"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.itag_distance_to_laundry_ble_proxy_2",
+              "name": "Laundry Node 2",
+              "icon": "mdi:map-marker-distance"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.itag_distance_to_bedroom_ble_proxy",
+              "name": "Bedroom",
+              "icon": "mdi:map-marker-distance"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.bags_tag_distance_to_kitchen_ble_proxy",
+              "name": "Kitchen",
+              "icon": "mdi:map-marker-distance"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.bags_tag_distance_to_lunas_room_ble_proxy",
+              "name": "Luna's Room",
+              "icon": "mdi:map-marker-distance"
+            },
+            {
+              "type": "tile",
+              "entity": "sensor.itag_distance_to_shed_ble_proxy",
+              "name": "Shed",
+              "icon": "mdi:map-marker-distance"
+            },
+            {
+              "type": "heading",
+              "heading": "Tuning",
+              "heading_style": "subtitle",
+              "icon": "mdi:tune"
+            },
+            {
+              "type": "tile",
+              "entity": "number.itag_calibration_ref_power_at_1m_0_for_default",
+              "name": "Calibration (RSSI @1m)",
+              "icon": "mdi:ruler",
+              "features_position": "inline",
+              "features": [
+                {
+                  "type": "numeric-input",
+                  "style": "buttons"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "type": "grid",
+          "column_span": 1,
+          "cards": [
+            {
+              "type": "heading",
+              "heading": "History",
+              "heading_style": "title",
+              "icon": "mdi:chart-timeline-variant"
+            },
+            {
+              "type": "history-graph",
+              "hours_to_show": 24,
+              "entities": [
+                {
+                  "entity": "sensor.bags_tag_room",
+                  "name": "Room"
+                },
+                {
+                  "entity": "binary_sensor.bags_home",
+                  "name": "Home"
+                }
+              ]
+            },
+            {
+              "type": "logbook",
+              "hours_to_show": 24,
+              "entities": [
+                "device_tracker.itag_bermuda_tracker",
+                "sensor.bags_tag_room"
+              ]
+            },
+            {
+              "type": "markdown",
+              "content": "### About this tag\n- **MAC** `FF:FF:AA:BB:CC:DD` \u2014 static (non-rotating), tracked by MAC.\n- **No button**; presence is **advertisement-based (Bermuda)** \u2014 zero connection cost.\n- **Ring Bag** arms an on-demand connect from the laundry-2 + kitchen proxies; whichever reaches the tag beeps it (Immediate Alert `1802/2A06`). Auto-disarms after 30 s if the bag is out of reach \u2014 press **Silence** to stop the beep (and to cancel an armed find early).\n- While ringing the tag stops advertising, so Location freezes until silenced.\n- Coverage: 6 scanners \u2014 laundry \u00d72, bedroom, kitchen, Luna's room, shed (kitchen + Luna's room added 2026-07-17).\n- If room jitters, nudge **Calibration** (try around **-65**) or move the tag and watch."
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

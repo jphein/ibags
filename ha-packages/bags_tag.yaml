@@ -1,0 +1,173 @@
+# Bags Tag — cheap BLE "iTAG" keyfinder living in JP's bags.
+#
+# HARDWARE (probed live 2026-07-17):
+#   MAC FF:FF:AA:BB:CC:DD (static-random — top bits 0b11, does NOT rotate;
+#   stable across every scan). Telink-family. GATT:
+#     180F/2A19  Battery Level   (Read+Notify)  — needs a connection to read
+#     1803/2A06  Link Loss       (beeps on drift)
+#     1802/2A06  Immediate Alert (write 0x01 = beep, 0x00 = stop)  ✓ verified
+#     FFE0/FFE1… vendor key svc  — button line, but this unit has NO button
+#
+# WHY BERMUDA (advertisement-based), not the ble_client model used by
+# iTags A/B/C:
+#   1. It's a BAG — the #1 job is home/away + which room, not a button->lights
+#      action. Bermuda gives a real device_tracker (home/not_home) like the
+#      phone; the connection model only yields "Unknown" when a bag leaves.
+#   2. Connection budget: each ESP32 proxy holds ~3 GATT links max, and A/B/C
+#      already use them. A 4th ble_client tag risks starving A/B/C. Bermuda is
+#      passive — zero connections — so it can't hurt the existing tags.
+#   3. Passive = best coin-cell life.
+#
+# Presence entities come from Bermuda (device configured via its options flow):
+#   device_tracker.itag_bermuda_tracker   home / not_home
+#   sensor.itag_area                      current room (e.g. "Laundry")
+#   sensor.itag_distance                  metres (uncalibrated)
+#   sensor.itag_nearest_scanner / _rssi   closest proxy + signal
+#   sensor.itag_area_last_seen            last room before it went away
+#
+# BEEP (wired 2026-07-17): on-demand ble_client (auto_connect: false) on the
+# laundry-2 + kitchen proxies. "Find" arms a connect; on_connect the node
+# silences Link Loss (1803/2A06=0x00, so our own disconnect can't retrigger a
+# beep) then writes Immediate Alert 1802/2A06=0x01. The node auto-disarms
+# after 30s if the tag never answered, so a failed find can't surprise-ring
+# hours later. "Stop" writes 0x00 and disconnects. While ringing the tag stops
+# advertising, so Bermuda presence goes stale for the duration — expected.
+# BATTERY % (wired 2026-07-17 PM): laundry-2 reads GATT 180F/2A19 via a silent
+# on-demand connect (a ring-intent flag on the node keeps battery polls from
+# beeping the bag). Daily 04:04 poll, only when the bag is home. The raw
+# ESPHome sensor goes unavailable between reads, so sensor.bags_tag_battery
+# below is a trigger-based hold of the last good reading.
+
+automation:
+  - id: bags_tag_battery_daily_poll
+    alias: "Bags Tag: daily battery check"
+    triggers:
+      - trigger: time
+        at: "04:04:00"
+    conditions:
+      - condition: state
+        entity_id: binary_sensor.bags_home
+        state: "on"
+    actions:
+      - action: button.press
+        target:
+          entity_id: button.laundry_laundry_ble_proxy_2_read_bags_battery
+
+script:
+  find_bags_tag:
+    alias: "Find Bags Tag (beep)"
+    icon: mdi:bell-ring
+    sequence:
+      - parallel:
+          - action: button.press
+            continue_on_error: true
+            target:
+              entity_id: button.laundry_laundry_ble_proxy_2_find_bags_tag
+          - action: button.press
+            continue_on_error: true
+            target:
+              entity_id: button.kitchen_kitchen_ble_proxy_find_bags_tag
+  stop_bags_tag:
+    alias: "Silence Bags Tag"
+    icon: mdi:bell-off
+    sequence:
+      - parallel:
+          - action: button.press
+            continue_on_error: true
+            target:
+              entity_id: button.laundry_laundry_ble_proxy_2_stop_bags_tag
+          - action: button.press
+            continue_on_error: true
+            target:
+              entity_id: button.kitchen_kitchen_ble_proxy_stop_bags_tag
+
+template:
+  - sensor:
+      - name: "Bags Tag Room"
+        unique_id: bags_tag_room
+        icon: mdi:bag-personal
+        state: >-
+          {% set area = states('sensor.itag_area') %}
+          {% if area not in ['unknown', 'unavailable', 'none', ''] %}
+            {{ area }}
+          {% elif is_state('device_tracker.itag_bermuda_tracker', 'home') %}
+            Home — room unknown
+          {% else %}
+            Away
+          {% endif %}
+        attributes:
+          presence: "{{ states('device_tracker.itag_bermuda_tracker') }}"
+          nearest_scanner: "{{ states('sensor.itag_nearest_scanner') }}"
+          nearest_rssi: "{{ states('sensor.itag_nearest_rssi') }}"
+          distance_m: "{{ states('sensor.itag_distance') }}"
+          last_area: "{{ states('sensor.itag_area_last_seen') }}"
+
+      - name: "Bags Tag Signal"
+        unique_id: bags_tag_signal
+        icon: mdi:signal-variant
+        unit_of_measurement: dBm
+        device_class: signal_strength
+        state_class: measurement
+        state: "{{ states('sensor.itag_nearest_rssi') | int(-127) }}"
+        availability: >-
+          {{ states('sensor.itag_nearest_rssi') not in ['unknown','unavailable','none',''] }}
+
+  - binary_sensor:
+      - name: "Bags Home"
+        unique_id: bags_tag_home
+        device_class: presence
+        icon: mdi:bag-checked
+        state: "{{ is_state('device_tracker.itag_bermuda_tracker', 'home') }}"
+
+      - name: "Bags Tag Ringing"
+        unique_id: bags_tag_ringing_any
+        device_class: sound
+        icon: mdi:bell-ring
+        state: >-
+          {{ is_state('binary_sensor.laundry_laundry_ble_proxy_2_bags_tag_ringing', 'on')
+             or is_state('binary_sensor.kitchen_kitchen_ble_proxy_bags_tag_ringing', 'on') }}
+
+  # Battery %: the raw ESPHome ble_client sensor only has a value while
+  # connected (unavailable the rest of the day) — this holds the last good
+  # reading indefinitely.
+  - trigger:
+      - trigger: state
+        entity_id: sensor.laundry_laundry_ble_proxy_2_bags_tag_battery
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.to_state is not none and
+             trigger.to_state.state | is_number }}
+    sensor:
+      - name: "Bags Tag Battery"
+        unique_id: bags_tag_battery_held
+        device_class: battery
+        state_class: measurement
+        unit_of_measurement: "%"
+        state: "{{ trigger.to_state.state | int }}"
+        attributes:
+          last_read: "{{ now().isoformat() }}"
+
+  # Last check-in: stamp now() every time Bermuda reports a fresh reading for
+  # the tag. Bermuda updates distance/RSSI on ~every advert while the tag is in
+  # range, so this reads "now" when present and FREEZES when the bag leaves —
+  # i.e. "last seen 3h ago". device_class timestamp -> the UI shows it as a
+  # live-updating relative time. Guarded so unknown/unavailable don't count as
+  # a check-in. (Trigger-based sensors reset to unknown on restart and
+  # re-stamp on the next advert, usually within a second.)
+  - trigger:
+      - trigger: state
+        entity_id:
+          - sensor.itag_distance
+          - sensor.itag_nearest_rssi
+    condition:
+      - condition: template
+        value_template: >-
+          {{ trigger.to_state is not none and
+             trigger.to_state.state not in ['unknown', 'unavailable', 'none', ''] }}
+    sensor:
+      - name: "Bags Tag Last Seen"
+        unique_id: bags_tag_last_seen
+        device_class: timestamp
+        icon: mdi:clock-check-outline
+        state: "{{ now().isoformat() }}"

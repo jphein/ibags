@@ -1,0 +1,197 @@
+# Optional ESPHome ring node for a bags tag — the NO-custom-integration path.
+#
+# If you use the ibags custom integration (custom_components/ibags), you do
+# NOT need any of this: the integration beeps and reads the battery straight
+# through your existing bluetooth_proxy nodes. This file is for setups that
+# prefer the ring logic to live on the ESP32 itself (works even when HA's
+# bluetooth stack is busy, and doubles as a reference implementation).
+#
+# Adapt: board/variant, wifi, api/ota secrets, and the tag's MAC.
+esphome:
+  name: ibags-ring-node
+  friendly_name: iBags Ring Node
+
+esp32:
+  variant: ESP32C3
+  board: esp32-c3-devkitm-1
+  framework:
+    type: esp-idf
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+esp32_ble_tracker:
+  scan_parameters:
+    continuous: true
+
+# Passive presence for room tracking (Bermuda or the ibags integration) comes
+# from bluetooth_proxy; the ble_client below stays DISCONNECTED except while
+# ringing or reading the battery, so it costs no connection slot at rest.
+bluetooth_proxy:
+  active: true
+
+binary_sensor:
+  # ringing = beep actually commanded (NOT just connected — battery reads
+  # connect silently)
+  - platform: template
+    name: "Bags Tag Ringing"
+    id: bags_tag_ringing
+    icon: mdi:bell-ring
+  # raw connection state, on-node bookkeeping only
+  - platform: template
+    id: bags_tag_link
+    internal: true
+
+globals:
+  # why this connection was opened: true = ring the beeper, false = silent
+  # battery read. Checked in on_connect.
+  - id: bags_ring_intent
+    type: bool
+    initial_value: 'true'
+
+ble_client:
+  - mac_address: FF:FF:AA:BB:CC:DD   # <-- your tag's MAC
+    id: bags_tag
+    auto_connect: false
+    on_connect:
+      then:
+        - lambda: 'id(bags_tag_link).publish_state(true);'
+        - delay: 500ms
+        # silence Link Loss (1803) FIRST so our own disconnect never
+        # retriggers a beep — applies to both ring and battery paths
+        - ble_client.ble_write:
+            id: bags_tag
+            service_uuid: '1803'
+            characteristic_uuid: '2a06'
+            value: [0x00]
+        - if:
+            condition:
+              lambda: 'return id(bags_ring_intent);'
+            then:
+              # Immediate Alert (1802) = the find beep; rings until Stop
+              - ble_client.ble_write:
+                  id: bags_tag
+                  service_uuid: '1802'
+                  characteristic_uuid: '2a06'
+                  value: [0x01]
+              - lambda: 'id(bags_tag_ringing).publish_state(true);'
+    on_disconnect:
+      then:
+        - lambda: |-
+            id(bags_tag_link).publish_state(false);
+            id(bags_tag_ringing).publish_state(false);
+
+sensor:
+  # Battery % (180F/2A19, uint8) — only readable over a connection, so
+  # update_interval: never; read_bags_battery triggers it explicitly.
+  - platform: ble_client
+    ble_client_id: bags_tag
+    id: bags_tag_battery
+    name: "Bags Tag Battery"
+    type: characteristic
+    service_uuid: '180F'
+    characteristic_uuid: '2A19'
+    icon: mdi:battery-bluetooth
+    unit_of_measurement: '%'
+    accuracy_decimals: 0
+    update_interval: never
+
+button:
+  - platform: template
+    name: "Find Bags Tag"
+    icon: mdi:bell-ring
+    on_press:
+      - script.execute: find_bags_tag
+  - platform: template
+    name: "Stop Bags Tag"
+    icon: mdi:bell-off
+    on_press:
+      - script.stop: find_bags_tag
+      - script.stop: read_bags_battery
+      - globals.set:
+          id: bags_ring_intent
+          value: 'false'
+      - ble_client.ble_write:
+          id: bags_tag
+          service_uuid: '1802'
+          characteristic_uuid: '2a06'
+          value: [0x00]
+      - delay: 300ms
+      - lambda: 'id(bags_tag)->disconnect();'
+  - platform: template
+    name: "Read Bags Battery"
+    icon: mdi:battery-sync
+    entity_category: diagnostic
+    on_press:
+      - script.execute: read_bags_battery
+
+script:
+  - id: find_bags_tag
+    mode: restart
+    then:
+      - globals.set:
+          id: bags_ring_intent
+          value: 'true'
+      - if:
+          condition:
+            binary_sensor.is_on: bags_tag_link
+          then:
+            # already connected (e.g. mid battery-read) — beep directly
+            - ble_client.ble_write:
+                id: bags_tag
+                service_uuid: '1802'
+                characteristic_uuid: '2a06'
+                value: [0x01]
+            - lambda: 'id(bags_tag_ringing).publish_state(true);'
+          else:
+            - lambda: 'id(bags_tag)->connect();'
+      # if the tag wasn't reached within 30s, disarm — otherwise the armed
+      # search would surprise-ring the bag hours later when it wanders back
+      # into range
+      - delay: 30s
+      - lambda: |-
+          if (!id(bags_tag_link).state) {
+            ESP_LOGI("bags", "find window expired without a connection — disarming");
+            id(bags_tag)->disconnect();
+          }
+
+  - id: read_bags_battery
+    mode: restart
+    then:
+      - globals.set:
+          id: bags_ring_intent
+          value: 'false'
+      - lambda: 'id(bags_tag)->connect();'
+      - wait_until:
+          condition:
+            binary_sensor.is_on: bags_tag_link
+          timeout: 30s
+      - if:
+          condition:
+            binary_sensor.is_on: bags_tag_link
+          then:
+            - delay: 1s
+            - component.update: bags_tag_battery
+            - delay: 3s
+            # don't hang up a ring the user started mid-read
+            - if:
+                condition:
+                  binary_sensor.is_off: bags_tag_ringing
+                then:
+                  - lambda: 'id(bags_tag)->disconnect();'
+          else:
+            # never reached the tag — disarm the pending connect
+            - lambda: |-
+                ESP_LOGI("bags", "battery read window expired — disarming");
+                id(bags_tag)->disconnect();

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630">
+  <defs>
+    <radialGradient id="glow" cx="50%" cy="0%" r="90%">
+      <stop offset="0%" stop-color="#12b8a0" stop-opacity=".22"/>
+      <stop offset="70%" stop-color="#0c0d14" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="body" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#14161f"/>
+      <stop offset="1" stop-color="#171a24"/>
+    </linearGradient>
+  </defs>
+  <rect width="1200" height="630" fill="#0c0d14"/>
+  <rect width="1200" height="630" fill="url(#glow)"/>
+
+  <!-- bag with tag inside, radiating adverts -->
+  <g transform="translate(120,150)">
+    <path d="M30 110 h240 a20 20 0 0 1 20 20 v150 a30 30 0 0 1 -30 30 h-220 a30 30 0 0 1 -30 -30 v-150 a20 20 0 0 1 20 -20 z"
+          fill="url(#body)" stroke="#22d3bb" stroke-width="9"/>
+    <path d="M90 110 v-30 a60 60 0 0 1 120 0 v30" fill="none" stroke="#22d3bb" stroke-width="9"/>
+    <rect x="112" y="160" width="76" height="106" rx="34" fill="none" stroke="#f5a623" stroke-width="8"/>
+    <circle cx="150" cy="213" r="21" fill="#f5a623"/>
+    <g stroke="#22d3bb" stroke-width="7" fill="none" stroke-linecap="round" opacity=".9">
+      <path d="M310 165 q26 48 0 96"/>
+      <path d="M348 140 q42 73 0 146"/>
+      <path d="M386 115 q58 98 0 196"/>
+    </g>
+  </g>
+
+  <!-- text -->
+  <g font-family="-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif">
+    <text x="600" y="215" font-size="104" font-weight="800" fill="#e9eaf2" letter-spacing="-2">ibags</text>
+    <text x="600" y="290" font-size="42" fill="#9aa0b4">a <tspan fill="#f5a623" font-weight="700">$2</tspan> keyfinder as a <tspan fill="#e9eaf2" font-weight="700">bag tracker</tspan></text>
+    <text x="600" y="345" font-size="42" fill="#9aa0b4">for Home Assistant</text>
+    <text x="600" y="425" font-size="30" fill="#22d3bb">room-aware presence · home/away · find-my beeper · battery</text>
+    <text x="600" y="480" font-size="30" fill="#9aa0b4">no cloud · no vendor app · connect-then-release</text>
+  </g>
+  <text x="600" y="565" font-family="ui-monospace,Menlo,Consolas,monospace" font-size="26" fill="#5b6072">jphein.github.io/ibags</text>
+</svg>

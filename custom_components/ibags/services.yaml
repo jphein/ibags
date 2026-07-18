@@ -1,0 +1,37 @@
+find:
+  name: Find bag
+  description: >-
+    Beep the tag (Immediate Alert 0x01), connecting first if needed. The link
+    is held while ringing so "stop" can silence it.
+  fields:
+    device_id:
+      name: Tag
+      description: The bags tag device. Optional when only one tag is configured.
+      selector:
+        device:
+          integration: ibags
+
+stop:
+  name: Stop ringing
+  description: Silence a ringing tag (Immediate Alert 0x00) and release the link.
+  fields:
+    device_id:
+      name: Tag
+      description: The bags tag device. Optional when only one tag is configured.
+      selector:
+        device:
+          integration: ibags
+
+read_battery:
+  name: Read battery
+  description: >-
+    Silently connect, read the battery level (180F/2A19), and release. Never
+    beeps the tag. Also runs automatically about once a day when the tag is
+    reachable.
+  fields:
+    device_id:
+      name: Tag
+      description: The bags tag device. Optional when only one tag is configured.
+      selector:
+        device:
+          integration: ibags
