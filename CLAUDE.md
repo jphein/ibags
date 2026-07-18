@@ -2,7 +2,7 @@
 
 BLE bag-tracker for Home Assistant: a buttonless Telink "iTAG" keyfinder
 tracked via BLE advertisements, with an on-demand beeper and battery read.
-Public repo — sister project to itags / smartring / moyoung-watch.
+Public repo — sister project to tagalong (né itags) / smartring / moyoung-watch.
 
 ## Layout
 
