@@ -93,19 +93,41 @@ if [ "${1:-}" = "--self-test" ]; then
   exit $?
 fi
 
-cd "$(git rev-parse --show-toplevel)"
+# Explicit FILE arguments are checked as given (relative to the caller's
+# cwd), and each must be a readable file: a typo or a wrong path is an
+# error (exit 2), never a silent "ok".
 if [ "$#" -gt 0 ]; then
-  files=("$@")
+  files=()
+  for f in "$@"; do
+    if [ ! -f "$f" ] || [ ! -r "$f" ]; then
+      echo "check-sanitized: not a readable file: $f" >&2
+      exit 2
+    fi
+    files+=("$(realpath -- "$f")")
+  done
+  cd "$(git -C "$(dirname -- "${files[0]}")" rev-parse --show-toplevel)"
 else
-  mapfile -t files < <(git ls-files)
+  cd "$(git rev-parse --show-toplevel)"
+  files=()
+  while IFS= read -r f; do
+    # A tracked file deleted in the worktree is a pending deletion: it cannot
+    # publish new content, so it is skipped (and named), not silently "read".
+    if [ -f "$f" ]; then files+=("$f"); else echo "note: skipped (deleted in worktree): $f" >&2; fi
+  done < <(git ls-files)
 fi
 
 rc=0
 scan "${files[@]}" || rc=1
 
 if command -v gitleaks >/dev/null 2>&1; then
+  # History alone misses what is about to be committed: also scan the staged
+  # index and the unstaged worktree diff.
   gitleaks git --no-banner --redact . >/dev/null 2>&1 \
-    || { echo "gitleaks: findings (run: gitleaks git --redact -v .)"; rc=1; }
+    || { echo "gitleaks: findings in history (run: gitleaks git --redact -v .)"; rc=1; }
+  gitleaks git --no-banner --redact --staged . >/dev/null 2>&1 \
+    || { echo "gitleaks: findings in staged changes (run: gitleaks git --staged --redact -v .)"; rc=1; }
+  gitleaks git --no-banner --redact --pre-commit . >/dev/null 2>&1 \
+    || { echo "gitleaks: findings in unstaged changes (run: gitleaks git --pre-commit --redact -v .)"; rc=1; }
 else
   echo "note: gitleaks not on PATH; secret-entropy scan skipped" >&2
 fi
