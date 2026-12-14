@@ -186,7 +186,24 @@ YAML
   printf '[\n' >"$tmp/badpat"
   r=0; IBAGS_SANITIZE_EXTRA="$tmp/badpat" scan "$tmp/clean.yaml" >/dev/null 2>&1 || r=$?
   [ "$r" -eq 2 ] || { echo "self-test: invalid extra pattern gave status $r, want 2"; rc=1; }
-  [ "$rc" -eq 0 ] && echo "self-test: ok (1 clean, $((${#bad[@]} + 1)) planted leaks caught, 2 scanner errors refused)"
+  # An unstaged edit to a tracked file must reach gitleaks (proves the
+  # --pre-commit pass sees the worktree diff on this gitleaks version).
+  local gl="skipped (no gitleaks)"
+  if command -v gitleaks >/dev/null 2>&1; then
+    local repo="$tmp/repo" self
+    self=$(realpath -- "$0")
+    mkdir -p "$repo"
+    git -C "$repo" init -q
+    printf 'TOKEN = ""\n' >"$repo/app.py"
+    git -C "$repo" add app.py
+    git -C "$repo" -c user.name=selftest -c user.email=selftest@example.invalid \
+      commit -qm init
+    printf 'TOKEN = "ghp_%s"\n' "$(head -c 600 /dev/urandom | tr -dc 'A-Za-z0-9' | head -c 36)" >"$repo/app.py"
+    r=0; (cd "$repo" && bash "$self") >/dev/null 2>&1 || r=$?
+    if [ "$r" -eq 1 ]; then gl="unstaged token caught"
+    else echo "self-test: unstaged tracked-file token missed (status $r)"; rc=1; fi
+  fi
+  [ "$rc" -eq 0 ] && echo "self-test: ok (1 clean, $((${#bad[@]} + 1)) planted leaks caught, 2 scanner errors refused, gitleaks: $gl)"
   return "$rc"
 }
 
