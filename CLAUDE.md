@@ -23,8 +23,9 @@ Public repo — sister project to tagalong (né itags) / smartring / moyoung-wat
   internal IPs/hostnames, secrets only as `!secret`. The author's live
   deploy details live outside this repo (ha project scratch,
   `ibags-internal/`). Mechanism: `scripts/check-sanitized.sh` (MAC /
-  private-IP / internal-hostname / non-`!secret` YAML credential grep, plus
-  gitleaks when on PATH; `--self-test` is its positive control; private
+  private-IP / internal-hostname / non-`!secret` YAML credential grep over
+  the files and the staged index, plus gitleaks over history, staged,
+  unstaged and named files when on PATH; `--self-test` is its positive control; private
   extra patterns via `$IBAGS_SANITIZE_EXTRA`, kept outside the repo). Run it
   before committing. CI wiring: none yet (2026-12-13; candidate: a step in
   `validate.yml`).
