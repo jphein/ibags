@@ -52,14 +52,17 @@ NULL = "tag:yaml.org,2002:null"
 rc = 0
 
 def walk(node, path, cred, seen):
+    # cred: this node sits under a credential key, so every scalar in it must
+    # be !secret. Visits are keyed by (node, cred) so an alias reached first
+    # outside and then under a credential key is still judged.
     global rc
-    if id(node) in seen:
+    if (id(node), cred) in seen:
         return
-    seen.add(id(node))
+    seen.add((id(node), cred))
     if isinstance(node, yaml.MappingNode):
         for k, v in node.value:
             is_cred = isinstance(k, yaml.ScalarNode) and str(k.value).lower() in KEYS
-            walk(v, path, is_cred, seen)
+            walk(v, path, cred or is_cred, seen)
     elif isinstance(node, yaml.SequenceNode):
         for item in node.value:
             walk(item, path, cred, seen)
@@ -160,6 +163,8 @@ YAML
     '"password": hunter2'
     'wifi: {ssid: !secret s, password: hunter2}'
     'password: hunter2 # was: !secret wifi_password'
+    'password: {value: hunter2}'
+    $'defaults: &p hunter2\npassword: *p'
     $'password:\n  hunter2'
     $'password: |\n  hunter2'
   )
@@ -197,6 +202,9 @@ fi
 # Explicit FILE arguments are checked as given (relative to the caller's
 # cwd), and each must be a readable file: a typo or a wrong path is an
 # error (exit 2), never a silent "ok".
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+
 explicit=0
 files=()
 links=()
@@ -209,9 +217,16 @@ if [ "$#" -gt 0 ]; then
     fi
     files+=("$(realpath -- "$f")")
   done
-  cd "$(git -C "$(dirname -- "${files[0]}")" rev-parse --show-toplevel)"
+  top=$(git -C "$(dirname -- "${files[0]}")" rev-parse --show-toplevel) \
+    || { echo "check-sanitized: not inside a git repository" >&2; exit 2; }
+  cd "$top"
 else
-  cd "$(git rev-parse --show-toplevel)"
+  top=$(git rev-parse --show-toplevel) \
+    || { echo "check-sanitized: not inside a git repository" >&2; exit 2; }
+  cd "$top"
+  # Enumerate into a file first so a failing git is an error, not an empty list.
+  git ls-files -z >"$tmp/ls-files" \
+    || { echo "check-sanitized: git ls-files failed" >&2; exit 2; }
   while IFS= read -r -d '' f; do
     if [ -L "$f" ]; then
       links+=("$f")          # its target text is what git publishes
@@ -221,15 +236,12 @@ else
       # A pending deletion cannot publish new content; it is named, not read.
       echo "note: skipped (deleted in worktree): $f" >&2
     fi
-  done < <(git ls-files -z)
+  done <"$tmp/ls-files"
 fi
 
 rc=0
 bump() { [ "$1" -gt "$rc" ] && rc=$1; return 0; }
 r=0; scan "${files[@]}" || r=$?; bump "$r"
-
-tmp=$(mktemp -d)
-trap 'rm -rf "$tmp"' EXIT
 
 # scan_blobs LABEL DIR PATH... — scan materialized copies under DIR, prefixing
 # every reported line with LABEL.
@@ -254,8 +266,9 @@ fi
 # staged blob of every added/copied/modified/renamed path (symlink blobs are
 # their target text, read raw rather than followed).
 staged=()
-while IFS= read -r -d '' f; do staged+=("$f"); done \
-  < <(git diff --cached --name-only -z --diff-filter=ACMRT)
+git diff --cached --name-only -z --diff-filter=ACMRT >"$tmp/staged" \
+  || { echo "check-sanitized: git diff --cached failed" >&2; exit 2; }
+while IFS= read -r -d '' f; do staged+=("$f"); done <"$tmp/staged"
 if [ "${#staged[@]}" -gt 0 ]; then
   for f in "${staged[@]}"; do
     mkdir -p "$tmp/index/$(dirname -- "$f")"
