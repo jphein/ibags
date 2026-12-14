@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# check-sanitized.sh — enforce the "Sanitized repo" rule (CLAUDE.md).
+#
+# Fails (exit 1) when a tracked file contains:
+#   - a MAC address other than the placeholder FF:FF:AA:BB:CC:DD
+#   - a private / CGNAT IPv4 address (10/8, 172.16/12, 192.168/16, 100.64/10)
+#   - an internal-looking hostname (*.lan, *.home.arpa, *.internal)
+#   - a YAML credential key whose value is not `!secret ...`
+#   - any finding from gitleaks (when gitleaks is on PATH)
+#
+# Usage:
+#   scripts/check-sanitized.sh              scan all git-tracked files
+#   scripts/check-sanitized.sh FILE...      scan only the given files
+#   scripts/check-sanitized.sh --self-test  prove the scanner can see (positive control)
+#
+# Extra patterns that must not be published (real hostnames, MACs, …) can be
+# kept OUTSIDE this repo, one ERE per line, in the file named by
+# $IBAGS_SANITIZE_EXTRA — so the check itself never leaks them.
+set -euo pipefail
+
+PLACEHOLDER_MAC='FF:FF:AA:BB:CC:DD'
+MAC_RE='\b([0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b'
+IP_RE='\b(10\.[0-9]{1,3}|172\.(1[6-9]|2[0-9]|3[01])|192\.168|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7]))\.[0-9]{1,3}\.[0-9]{1,3}\b'
+HOST_RE='\b[A-Za-z0-9-]+\.(lan|home\.arpa|internal)\b'
+CRED_RE='^[[:space:]]*-?[[:space:]]*(password|passwd|key|api_key|api_password|token|access_token|psk|ssid|encryption_key)[[:space:]]*:[[:space:]]*[^[:space:]#]'
+
+scan() {
+  local fail=0 hits files=("$@")
+  [ "${#files[@]}" -gt 0 ] || return 0
+
+  hits=$(grep -nIoE "$MAC_RE" -- "${files[@]}" 2>/dev/null \
+    | grep -viE ":${PLACEHOLDER_MAC}\$" || true)
+  [ -z "$hits" ] || { echo "non-placeholder MAC:"; echo "$hits"; fail=1; }
+
+  hits=$(grep -nIE "$IP_RE" -- "${files[@]}" 2>/dev/null || true)
+  [ -z "$hits" ] || { echo "private/internal IP:"; echo "$hits"; fail=1; }
+
+  hits=$(grep -nIE "$HOST_RE" -- "${files[@]}" 2>/dev/null || true)
+  [ -z "$hits" ] || { echo "internal hostname:"; echo "$hits"; fail=1; }
+
+  local yaml=()
+  for f in "${files[@]}"; do
+    case "$f" in *.yaml|*.yml) yaml+=("$f") ;; esac
+  done
+  if [ "${#yaml[@]}" -gt 0 ]; then
+    hits=$(grep -nIE "$CRED_RE" -- "${yaml[@]}" 2>/dev/null \
+      | grep -vE ':[[:space:]]*!secret[[:space:]]' | grep -vE ':[[:space:]]*!secret$' || true)
+    [ -z "$hits" ] || { echo "credential not via !secret:"; echo "$hits"; fail=1; }
+  fi
+
+  if [ -n "${IBAGS_SANITIZE_EXTRA:-}" ]; then
+    if [ -r "$IBAGS_SANITIZE_EXTRA" ]; then
+      hits=$(grep -nIE -f "$IBAGS_SANITIZE_EXTRA" -- "${files[@]}" 2>/dev/null || true)
+      [ -z "$hits" ] || { echo "extra (private) pattern:"; echo "$hits"; fail=1; }
+    else
+      echo "IBAGS_SANITIZE_EXTRA=$IBAGS_SANITIZE_EXTRA is not readable" >&2
+      fail=1
+    fi
+  fi
+
+  return "$fail"
+}
+
+self_test() {
+  local tmp rc=0
+  tmp=$(mktemp -d)
+  trap 'rm -rf "$tmp"' RETURN
+  printf 'mac_address: FF:FF:AA:BB:CC:DD\npassword: !secret wifi_password\n' >"$tmp/clean.yaml"
+  scan "$tmp/clean.yaml" >/dev/null || { echo "self-test: clean fixture flagged"; rc=1; }
+  # Fixtures are split with '' so this file does not trip its own scan.
+  local -a bad=(
+    'mac_address: A4:C1:38:12:34:''56'
+    'host: 192.168.1.''20'
+    'host: 10.0.0.''5'
+    'host: 100.101.102.''103'
+    'url: http://hass.''lan:8123'
+    'password: hunter2'
+  )
+  local i=0 line
+  for line in "${bad[@]}"; do
+    printf '%s\n' "$line" >"$tmp/bad$i.yaml"
+    if scan "$tmp/bad$i.yaml" >/dev/null; then
+      echo "self-test: missed: $line"; rc=1
+    fi
+    i=$((i + 1))
+  done
+  [ "$rc" -eq 0 ] && echo "self-test: ok (1 clean, ${#bad[@]} planted leaks caught)"
+  return "$rc"
+}
+
+if [ "${1:-}" = "--self-test" ]; then
+  self_test
+  exit $?
+fi
+
+cd "$(git rev-parse --show-toplevel)"
+if [ "$#" -gt 0 ]; then
+  files=("$@")
+else
+  mapfile -t files < <(git ls-files)
+fi
+
+rc=0
+scan "${files[@]}" || rc=1
+
+if command -v gitleaks >/dev/null 2>&1; then
+  gitleaks git --no-banner --redact . >/dev/null 2>&1 \
+    || { echo "gitleaks: findings (run: gitleaks git --redact -v .)"; rc=1; }
+else
+  echo "note: gitleaks not on PATH; secret-entropy scan skipped" >&2
+fi
+
+[ "$rc" -eq 0 ] && echo "sanitized: ok (${#files[@]} files)"
+exit "$rc"
