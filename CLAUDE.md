@@ -22,7 +22,14 @@ Public repo — sister project to tagalong (né itags) / smartring / moyoung-wat
 - **Sanitized repo**: no real MACs (placeholder `FF:FF:AA:BB:CC:DD`), no
   internal IPs/hostnames, secrets only as `!secret`. The author's live
   deploy details live outside this repo (ha project scratch,
-  `ibags-internal/`).
+  `ibags-internal/`). Mechanism: `scripts/check-sanitized.sh` (MAC /
+  private-IP / internal-hostname grep and a PyYAML parse for non-`!secret`
+  credentials, over the files, tracked symlinks and the staged index, plus
+  gitleaks over history, staged, unstaged and named files when on PATH;
+  scanner errors exit 2, never "ok"; `--self-test` is its positive control; private
+  extra patterns via `$IBAGS_SANITIZE_EXTRA`, kept outside the repo). Run it
+  before committing. CI wiring: none yet (2026-12-13; candidate: a step in
+  `validate.yml`).
 - `0x2A06` exists under both `1802` and `1803` — always resolve it through
   its parent service.
 - Never hold a persistent GATT link to the tag: presence needs it
@@ -31,4 +38,5 @@ Public repo — sister project to tagalong (né itags) / smartring / moyoung-wat
   (`realm-sigil/static/build.sh --name ibags --realm signal ...`) so
   `version.json` + the `realm-version` meta stay in sync.
 - CI = hassfest + HACS validation (`.github/workflows/validate.yml`); run
-  `python3 -m py_compile custom_components/ibags/*.py` before committing.
+  `python3 -m py_compile custom_components/ibags/*.py` and
+  `scripts/check-sanitized.sh` before committing.
